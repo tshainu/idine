@@ -1,4 +1,6 @@
 import { Route, Switch } from "wouter";
+import { useEffect, useState } from "react";
+import { getUser, clearUser } from "./lib/store";
 import { Provider } from "./components/provider";
 import { AgentFeedback } from "@runablehq/website-runtime";
 import Login from "./pages/login";
@@ -35,9 +37,44 @@ import InvoicePrint from "./pages/invoice-print";
 import Menu from "./pages/menu";
 import Idsa from "./pages/idsa";
 
+function BlockGuard({ children }: any) {
+  const [blocked, setBlocked] = useState<any>(null);
+  useEffect(() => {
+    let alive = true;
+    const check = async () => {
+      if (window.location.pathname.startsWith("/idsa")) return;
+      const u = getUser(); if (!u?.userId) return;
+      try {
+        const r = await fetch(`/api/auth/block-status?userId=${encodeURIComponent(u.userId)}`);
+        const d = await r.json();
+        if (alive && d?.blocked) { clearUser(); setBlocked(d); }
+      } catch {}
+    };
+    check(); const t = setInterval(check, 60000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+  if (!blocked) return children;
+  return (
+    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, background: "var(--color-bg)", fontFamily: "Poppins, sans-serif" }}>
+      <div style={{ maxWidth: 420, textAlign: "center", background: "var(--color-surface)", border: "1px solid var(--color-danger)", borderRadius: 20, padding: 32 }}>
+        <div style={{ fontSize: 40 }}>⛔</div>
+        <h1 style={{ color: "var(--color-danger)", fontSize: 22 }}>Login Blocked</h1>
+        <p style={{ color: "var(--color-text)", lineHeight: 1.6 }}>{blocked.reasonLabel}{blocked.note ? ` — ${blocked.note}` : ""}</p>
+        <p style={{ color: "var(--color-text-muted)" }}>Please contact AxisXNOR</p>
+        <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+          <a href="tel:+94761619596" style={{ color: "#1a1200", background: "var(--color-gold)", padding: "10px 16px", borderRadius: 8, fontWeight: 700, textDecoration: "none" }}>Call 0761619596</a>
+          <a href="https://wa.me/94761619596" target="_blank" rel="noreferrer" style={{ color: "#fff", background: "#22c55e", padding: "10px 16px", borderRadius: 8, fontWeight: 700, textDecoration: "none" }}>WhatsApp</a>
+        </div>
+        <button onClick={() => { setBlocked(null); window.location.href = "/"; }} style={{ marginTop: 16, background: "transparent", border: "1px solid var(--color-border)", color: "var(--color-text-muted)", padding: "8px 16px", borderRadius: 8, cursor: "pointer" }}>Back to Login</button>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   return (
     <Provider>
+      <BlockGuard>
       <Switch>
         <Route path="/" component={Login} />
         <Route path="/pos" component={POS} />
@@ -75,6 +112,7 @@ function App() {
       </Switch>
       {/* Do not remove — off by default, activated by parent iframe via postMessage */}
       {import.meta.env.DEV && <AgentFeedback />}
+      </BlockGuard>
     </Provider>
   );
 }

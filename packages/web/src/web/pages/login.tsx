@@ -9,6 +9,7 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState("");
+  const [blocked, setBlocked] = useState<any>(null);
   const [, navigate] = useLocation();
 
   const loginMutation = useMutation({
@@ -19,7 +20,7 @@ export default function Login() {
         body: JSON.stringify({ userId: userId.trim(), username: username.trim(), password }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error((data as any)?.error || "Login failed");
+      if (!res.ok) { const e:any = new Error((data as any)?.error || "Login failed"); e.data = data; throw e; }
       return data as any;
     },
     onSuccess: (data) => {
@@ -32,12 +33,12 @@ export default function Login() {
       if (role === "kitchen" || role === "kds") navigate("/kds");
       else navigate("/home");
     },
-    onError: (e: any) => setError(e.message || "Login failed"),
+    onError: (e: any) => { if (e.data?.code === "LOGIN_BLOCKED") setBlocked(e.data); else setError(e.message || "Login failed"); },
   });
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    setError("");
+    setError(""); setBlocked(null);
     if (!userId.trim() || !username.trim() || !password) {
       setError("All fields are required");
       return;
@@ -121,6 +122,18 @@ export default function Login() {
             </div>
           </div>
 
+          {blocked && (
+            <div style={{ color: "var(--color-danger)", fontSize: 14, marginTop: 14, textAlign: "center", background: "#ef44441a", border: "1px solid var(--color-danger)", borderRadius: 12, padding: "16px 14px", lineHeight: 1.6 }}>
+              <div style={{ fontSize: 28 }}>⛔</div>
+              <div style={{ fontWeight: 800 }}>Login Blocked</div>
+              <div>{blocked.reasonLabel}{blocked.note ? ` — ${blocked.note}` : ""}</div>
+              <div style={{ color: "var(--color-text-muted)", fontSize: 13 }}>Please contact AxisXNOR</div>
+              <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 10 }}>
+                <a href="tel:+94761619596" style={{ color: "#1a1200", background: "var(--color-gold)", padding: "8px 14px", borderRadius: 8, fontWeight: 700, textDecoration: "none" }}>Call 0761619596</a>
+                <a href="https://wa.me/94761619596" target="_blank" rel="noreferrer" style={{ color: "#fff", background: "#22c55e", padding: "8px 14px", borderRadius: 8, fontWeight: 700, textDecoration: "none" }}>WhatsApp</a>
+              </div>
+            </div>
+          )}
           {error && (
             <div style={{
               color: "var(--color-danger)", fontSize: 13, marginTop: 12, marginBottom: 4,

@@ -33,6 +33,11 @@ export const businesses = sqliteTable("businesses", {
   password: text("password").notNull(),             // Bun.password hash
   passwordPlain: text("password_plain").notNull(),   // kept for super admin reference, like other apps in this fleet
   status: text("status").notNull().default("active"), // active | suspended
+  loginBlocked: integer("login_blocked", { mode: "boolean" }).notNull().default(false),
+  loginBlockReason: text("login_block_reason"),
+  loginBlockNote: text("login_block_note"),
+  loginBlockDate: text("login_block_date"), // YYYY-MM-DD (Asia/Colombo), effective/scheduled date
+  loginBlockedAt: integer("login_blocked_at", { mode: "timestamp" }),
   branchId: integer("branch_id").references(() => branches.id),
   createdAt: integer("created_at", { mode: "timestamp" }).$defaultFn(() => new Date()),
 });

@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { eq, and } from "drizzle-orm";
+import { blockState, blockedPayload } from "../lib/login-block";
 
 export const auth = new Hono()
   .post("/login", async (c) => {
@@ -13,7 +14,7 @@ export const auth = new Hono()
     // Business must exist and be active
     const [biz] = await db.select().from(schema.businesses).where(eq(schema.businesses.userId, userId.trim()));
     if (!biz) return c.json({ error: "Invalid User ID." }, 401);
-    if (biz.status === "suspended") return c.json({ error: "This business account is suspended." }, 403);
+    if (blockState(biz).blocked) return c.json(blockedPayload(biz), 403);
 
     const [user] = await db.select().from(schema.users).where(
       and(
@@ -29,6 +30,14 @@ export const auth = new Hono()
 
     const { password: _pw, ...safeUser } = user;
     return c.json({ user: safeUser }, 200);
+  })
+  .get("/block-status", async (c) => {
+    const userId = c.req.query("userId")?.trim();
+    if (!userId) return c.json({ blocked: false }, 200);
+    const [biz] = await db.select().from(schema.businesses).where(eq(schema.businesses.userId, userId));
+    if (!biz) return c.json({ blocked: false }, 200);
+    const st = blockState(biz);
+    return c.json(st.blocked ? { ...blockedPayload(biz), blocked: true } : { blocked: false, scheduled: st.scheduled, effectiveDate: st.effectiveDate }, 200);
   })
   .post("/change-password", async (c) => {
     const { userId: id, currentPassword, newPassword } = await c.req.json();

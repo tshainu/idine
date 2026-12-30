@@ -5,7 +5,7 @@ import * as schema from "./src/api/database/schema";
 import { eq } from "drizzle-orm";
 
 const ANIMALS = ["elephant", "tiger", "lion", "panda", "eagle", "falcon", "dolphin", "shark", "wolf", "fox"];
-const DEFAULT_PASSWORD = "Idine@123";
+const DEFAULT_PASSWORD = process.env.DEFAULT_PASSWORD || "CHANGE_ME";
 
 async function generateUserId(): Promise<string> {
   for (let i = 0; i < 30; i++) {

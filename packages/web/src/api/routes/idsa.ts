@@ -2,9 +2,10 @@ import { Hono } from "hono";
 import { db } from "../database";
 import * as schema from "../database/schema";
 import { eq } from "drizzle-orm";
+import { BLOCK_REASONS, colomboToday } from "../lib/login-block";
 
-const IDSA_PASSWORD = process.env.IDSA_PASSWORD || "iDineOwner@2026";
-const IDSA_SECRET = process.env.IDSA_SECRET || "idine-idsa-secret-9f3e7a1c5b8d2f60";
+const IDSA_PASSWORD = process.env.IDSA_PASSWORD || "";
+const IDSA_SECRET = process.env.IDSA_SECRET || "";
 
 const ANIMALS = [
   "elephant", "tiger", "lion", "panda", "eagle", "falcon", "dolphin", "shark",
@@ -102,7 +103,26 @@ export const idsa = new Hono()
   })
   .patch("/businesses/:id/activate", async (c) => {
     const id = parseInt(c.req.param("id"));
-    await db.update(schema.businesses).set({ status: "active" }).where(eq(schema.businesses.id, id));
+    await db.update(schema.businesses).set({ status: "active", loginBlocked: false, loginBlockReason: null, loginBlockNote: null, loginBlockDate: null, loginBlockedAt: null }).where(eq(schema.businesses.id, id));
+    return c.json({ ok: true }, 200);
+  })
+  .patch("/businesses/:id/block", async (c) => {
+    const id = parseInt(c.req.param("id"));
+    const { reason, note, effectiveDate, immediate } = await c.req.json();
+    if (!reason || !BLOCK_REASONS[reason]) return c.json({ error: "Select a valid block reason" }, 400);
+    const date = immediate ? colomboToday() : String(effectiveDate || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return c.json({ error: "Select the block date" }, 400);
+    const [biz] = await db.update(schema.businesses).set({
+      loginBlocked: true, loginBlockReason: reason,
+      loginBlockNote: note?.trim() ? String(note).trim().slice(0, 500) : null,
+      loginBlockDate: date, loginBlockedAt: new Date(),
+    }).where(eq(schema.businesses.id, id)).returning();
+    if (!biz) return c.json({ error: "Business not found" }, 404);
+    return c.json({ ok: true, business: biz }, 200);
+  })
+  .patch("/businesses/:id/unblock", async (c) => {
+    const id = parseInt(c.req.param("id"));
+    await db.update(schema.businesses).set({ status: "active", loginBlocked: false, loginBlockReason: null, loginBlockNote: null, loginBlockDate: null, loginBlockedAt: null }).where(eq(schema.businesses.id, id));
     return c.json({ ok: true }, 200);
   })
   .patch("/businesses/:id/password", async (c) => {

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 
-const SECRET = process.env.BETTER_AUTH_SECRET || "localsecret1234567890abcdef";
+const SECRET = process.env.BETTER_AUTH_SECRET || "";
 const EXPIRY_MS = 3 * 60 * 60 * 1000; // 3 hours
 
 // ── HMAC-SHA256 helpers (Web Crypto — works in Bun) ──────────────────────────

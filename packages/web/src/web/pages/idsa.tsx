@@ -74,6 +74,7 @@ function IdsaDashboard({ token, onLogout }: { token: string; onLogout: () => voi
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const [editingPw, setEditingPw] = useState<any | null>(null);
+  const [blocking, setBlocking] = useState<any | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -88,8 +89,7 @@ function IdsaDashboard({ token, onLogout }: { token: string; onLogout: () => voi
 
   useEffect(() => { load(); }, [load]);
 
-  const suspend = async (id: number) => { await idsaReq(token, `/businesses/${id}/suspend`, "PATCH"); load(); };
-  const activate = async (id: number) => { await idsaReq(token, `/businesses/${id}/activate`, "PATCH"); load(); };
+  const unblock = async (id: number) => { await idsaReq(token, `/businesses/${id}/unblock`, "PATCH"); load(); };
   const remove = async (id: number) => {
     if (!confirm("Permanently delete this business?")) return;
     await idsaReq(token, `/businesses/${id}`, "DELETE"); load();
@@ -118,37 +118,40 @@ function IdsaDashboard({ token, onLogout }: { token: string; onLogout: () => voi
           <div style={{ color: C.muted, textAlign: "center", padding: 60 }}>No businesses yet. Create the first one.</div>
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 16 }}>
-            {businesses.map(b => (
-              <div key={b.id} style={{ background: C.surf, border: `1px solid ${C.bord}`, borderRadius: 14, padding: 18, position: "relative" }}>
+            {businesses.map(b => {
+              const today = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Colombo"}).format(new Date());
+              const scheduled = b.loginBlocked && b.loginBlockDate > today;
+              const blocked = b.status === "suspended" || (b.loginBlocked && !scheduled);
+              const label = blocked ? "LOGIN BLOCKED" : scheduled ? `BLOCK ON ${b.loginBlockDate}` : "ACTIVE";
+              const col = blocked ? C.danger : scheduled ? C.gold : C.success;
+              const reasons:any = {failed_annual_fee:"Failed annual fee payment",payment_overdue:"Payment overdue",improper_activity:"Improper activity",illegal_activity:"Illegal activity",terms_violation:"Terms violation",security_concern:"Security concern",other:"Other"};
+              return (
+              <div key={b.id} style={{ background: C.surf, border: `1px solid ${blocked?C.danger:scheduled?C.gold:C.bord}`, borderRadius: 14, padding: 18, position: "relative" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 }}>
                   <div style={{ fontWeight: 700, fontSize: 15 }}>{b.businessName}</div>
-                  <span style={{
-                    fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 6,
-                    background: b.status === "active" ? `${C.success}22` : `${C.danger}22`,
-                    color: b.status === "active" ? C.success : C.danger,
-                  }}>{b.status.toUpperCase()}</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 6, background: `${col}22`, color: col }}>{label}</span>
                 </div>
                 <div style={{ background: C.surf2, borderRadius: 8, padding: 10, fontSize: 12, lineHeight: 1.8, fontFamily: "monospace" }}>
                   <div>🪪 User ID: <strong style={{ color: C.gold }}>{b.userId}</strong></div>
                   <div>👤 Username: <strong>{b.username}</strong></div>
                   <div>🔑 Password: <strong>{b.passwordPlain}</strong></div>
+                  {(blocked||scheduled) && <div style={{fontFamily:"Poppins,sans-serif"}}>⛔ {reasons[b.loginBlockReason]||"Account suspended"}{b.loginBlockDate?` · from ${b.loginBlockDate}`:""}{b.loginBlockNote?` · ${b.loginBlockNote}`:""}</div>}
                 </div>
-                <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
-                  {b.status === "active" ? (
-                    <button onClick={() => suspend(b.id)} style={{ flex: 1, background: "transparent", color: C.danger, border: `1px solid ${C.danger}`, borderRadius: 6, padding: "6px 0", fontSize: 12, cursor: "pointer" }}>Suspend</button>
-                  ) : (
-                    <button onClick={() => activate(b.id)} style={{ flex: 1, background: "transparent", color: C.success, border: `1px solid ${C.success}`, borderRadius: 6, padding: "6px 0", fontSize: 12, cursor: "pointer" }}>Activate</button>
-                  )}
+                <div style={{ display: "flex", gap: 6, marginTop: 12, flexWrap:"wrap" }}>
+                  <button onClick={() => setBlocking(b)} style={{ flex: 1, background: "transparent", color: C.danger, border: `1px solid ${C.danger}`, borderRadius: 6, padding: "6px 0", fontSize: 12, cursor: "pointer" }}>{blocked||scheduled?"Edit Block":"Block Login"}</button>
+                  {(blocked||scheduled) && <button onClick={() => unblock(b.id)} style={{ flex: 1, background: "transparent", color: C.success, border: `1px solid ${C.success}`, borderRadius: 6, padding: "6px 0", fontSize: 12, cursor: "pointer" }}>{scheduled?"Cancel Schedule":"Unblock Login"}</button>}
                   <button onClick={() => setEditingPw(b)} style={{ flex: 1, background: "transparent", color: C.muted, border: `1px solid ${C.bord}`, borderRadius: 6, padding: "6px 0", fontSize: 12, cursor: "pointer" }}>Edit Password</button>
                   <button onClick={() => remove(b.id)} style={{ background: "transparent", color: C.danger, border: `1px solid ${C.bord}`, borderRadius: 6, padding: "6px 10px", fontSize: 12, cursor: "pointer" }}>✕</button>
                 </div>
               </div>
-            ))}
+              );})}
+
           </div>
         )}
       </div>
 
       {creating && <CreateBusinessModal token={token} C={C} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); load(); }} />}
+      {blocking && <BlockLoginModal token={token} C={C} business={blocking} onClose={() => setBlocking(null)} onSaved={() => { setBlocking(null); load(); }} />}
       {editingPw && <EditPasswordModal token={token} C={C} business={editingPw} onClose={() => setEditingPw(null)} onSaved={() => { setEditingPw(null); load(); }} />}
     </div>
   );
@@ -224,6 +227,53 @@ function EditPasswordModal({ token, C, business, onClose, onSaved }: any) {
           <button onClick={submit} disabled={loading} style={{ flex: 1, background: C.gold, border: "none", color: "#1a1200", borderRadius: 8, padding: 10, fontWeight: 700, cursor: "pointer" }}>
             {loading ? "Saving…" : "Save"}
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BlockLoginModal({ token, C, business, onClose, onSaved }: any) {
+  const today = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Colombo"}).format(new Date());
+  const [reason, setReason] = useState(business.loginBlockReason || "failed_annual_fee");
+  const [note, setNote] = useState(business.loginBlockNote || "");
+  const [mode, setMode] = useState(business.loginBlockDate && business.loginBlockDate > today ? "date" : "now");
+  const [date, setDate] = useState(business.loginBlockDate && business.loginBlockDate > today ? business.loginBlockDate : today);
+  const [error, setError] = useState(""); const [loading, setLoading] = useState(false);
+  const submit = async () => {
+    if (mode==="date" && !date) { setError("Select the date"); return; }
+    setLoading(true); setError("");
+    try { await idsaReq(token, `/businesses/${business.id}/block`, "PATCH", { reason, note, immediate: mode==="now", effectiveDate: date }); onSaved(); }
+    catch(e:any){ setError(e.message); } finally{ setLoading(false); }
+  };
+  const inp:any = { width:"100%", padding:"10px 12px", borderRadius:8, border:`1px solid ${C.bord}`, background:C.bg, color:C.text, fontSize:13, outline:"none", boxSizing:"border-box", marginTop:6 };
+  return (
+    <div style={{position:"fixed",inset:0,background:"#000000aa",display:"flex",alignItems:"center",justifyContent:"center",zIndex:50,padding:16}}>
+      <div style={{width:420,maxWidth:"100%",background:C.surf,border:`1px solid ${C.bord}`,borderRadius:16,padding:24}}>
+        <div style={{fontWeight:700,fontSize:16,marginBottom:6}}>⛔ Block Login</div>
+        <div style={{fontSize:12,color:C.muted,marginBottom:14}}>{business.businessName} — {business.userId}. Customer will see this reason on login.</div>
+        <label style={{fontSize:12,color:C.muted}}>Reason</label>
+        <select style={inp} value={reason} onChange={e=>setReason(e.target.value)}>
+          <option value="failed_annual_fee">Failed annual fee payment</option>
+          <option value="payment_overdue">Payment overdue</option>
+          <option value="improper_activity">Improper activity</option>
+          <option value="illegal_activity">Illegal activity</option>
+          <option value="terms_violation">Terms violation</option>
+          <option value="security_concern">Security concern</option>
+          <option value="other">Other</option>
+        </select>
+        <label style={{fontSize:12,color:C.muted,display:"block",marginTop:12}}>Customer note (optional)</label>
+        <input style={inp} value={note} onChange={e=>setNote(e.target.value)} placeholder="e.g. Please settle the annual fee" />
+        <label style={{fontSize:12,color:C.muted,display:"block",marginTop:12}}>When</label>
+        <div style={{display:"flex",gap:8,marginTop:6}}>
+          <button onClick={()=>setMode("now")} style={{flex:1,padding:10,borderRadius:8,cursor:"pointer",border:`1px solid ${mode==="now"?C.danger:C.bord}`,background:mode==="now"?`${C.danger}22`:"transparent",color:C.text}}>Block now</button>
+          <button onClick={()=>setMode("date")} style={{flex:1,padding:10,borderRadius:8,cursor:"pointer",border:`1px solid ${mode==="date"?C.gold:C.bord}`,background:mode==="date"?`${C.gold}22`:"transparent",color:C.text}}>Block on date</button>
+        </div>
+        {mode==="date" && <input type="date" style={inp} value={date} min={today} onChange={e=>setDate(e.target.value)} />}
+        {error && <div style={{color:C.danger,fontSize:13,marginTop:10}}>{error}</div>}
+        <div style={{display:"flex",gap:8,marginTop:18}}>
+          <button onClick={onClose} style={{flex:1,background:"transparent",border:`1px solid ${C.bord}`,color:C.muted,borderRadius:8,padding:10,cursor:"pointer"}}>Cancel</button>
+          <button onClick={submit} disabled={loading} style={{flex:1,background:C.danger,border:"none",color:"#fff",borderRadius:8,padding:10,fontWeight:700,cursor:"pointer"}}>{loading?"Saving…":mode==="now"?"Block Login Now":"Schedule Block"}</button>
         </div>
       </div>
     </div>
